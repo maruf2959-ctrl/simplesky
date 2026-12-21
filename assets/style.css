@@ -468,3 +468,5 @@ html.embed body::before { content: ""; position: fixed; inset: 0 0 auto; height:
 .leaflet-popup-content .btn { margin-top: 0.4rem; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel-solid); color: var(--text); border: 1px solid var(--line); }
 .leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
+.kit-tips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
+.kit-tips span { font-size: 0.72rem; padding: 0.1rem 0.45rem; border-radius: 6px; background: rgba(111, 211, 224, 0.1); color: var(--teal); }

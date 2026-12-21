@@ -135,11 +135,14 @@
     return [
       ...scopes.map((s) => ({ kind: 'scope', id: s.id, item: s, title: `${s.brand && s.brand !== 'Camera lens' && s.brand !== 'Binoculars' ? s.brand + ' ' : ''}${s.name}`, sub: `${TYPE_LABEL[s.type]} · ${scopeLine(s)}`, hay: `${s.brand} ${s.name} ${TYPE_LABEL[s.type]} ${s.aperture}mm ${s.focal || ''}mm` })),
       ...gear.cameras.filter((c) => c.kind !== 'smart').map((c) => ({ kind: 'camera', id: 'camera:' + c.id, item: c, title: c.name, sub: `Camera · ${CAMERA_KIND[c.kind] || c.kind}${gear.cameraMounts?.[c.mount] ? ' · ' + gear.cameraMounts[c.mount] + ' mount' : ''}`, hay: `${c.name} camera ${c.kind} ${c.brand}` })),
-      ...gear.mounts.filter((m) => m.type !== 'smart').map((m) => ({ kind: 'mount', id: 'mount:' + m.id, item: m, title: m.name, sub: `Mount · ${MOUNT_KIND[m.type] || ''}`, hay: `${m.name} mount ${MOUNT_KIND[m.type] || ''}` }))
+      ...gear.mounts.filter((m) => m.type !== 'smart').map((m) => ({ kind: 'mount', id: 'mount:' + m.id, item: m, title: m.name, sub: `Mount · ${MOUNT_KIND[m.type] || ''}`, hay: `${m.name} mount ${MOUNT_KIND[m.type] || ''}` })),
+      ...gear.filters.map((f) => ({ kind: 'filter', id: 'filter:' + f.id, item: f, title: f.name, sub: 'Accessory · filter (adds to this setup)', hay: `${f.name} filter accessory ${f.aliases || ''}` })),
+      ...gear.reducers.map((r) => ({ kind: 'reducer', id: 'reducer:' + r.id, item: r, title: r.name, sub: `Accessory · focal reducer${r.note ? ' · ' + r.note : ''}`, hay: `${r.name} reducer accessory ${r.aliases || ''}` })),
+      ...gear.barlows.map((b) => ({ kind: 'barlow', id: 'barlow:' + b.id, item: b, title: b.name, sub: 'Accessory · Barlow lens', hay: `${b.name} accessory ${b.aliases || ''}` }))
     ];
   }
 
-  function searchBox(onChoose, { placeholder = 'Search telescopes, cameras, lenses, binoculars, mounts…', only = null, showPopular = false } = {}) {
+  function searchBox(onChoose, { placeholder = 'Search telescopes, cameras, lenses, binoculars, mounts, filters…', only = null, showPopular = false } = {}) {
     const input = el('input', { type: 'search', placeholder, 'aria-label': 'Search gear', id: 'kitSearch' });
     const results = el('div', { class: 'results' });
     const all = catalogue().filter((x) => !only || only.includes(x.kind));
@@ -315,7 +318,8 @@
     const kind = kindOf(setup);
     const lm = Rating.NELM(loc.bortle) + 5 * Math.log10(k.D / 7) - (kind === 'eye' ? 0 : 0.5);
     const cam = k.camera;
-    const fe = k.F * (k.reducer?.factor || 1);
+    const fe = k.F;
+    const fr = k.reducer ? k.F * k.reducer.factor : null;
     const crop = cam ? 43.27 / Math.hypot(cam.w, cam.h) : 1;
     const subText = () => {
       const t = k.mount?.type;
@@ -340,7 +344,7 @@
         el('div', { class: 'stats' }, stat('Focal length', `${k.F} mm`, cam ? `≈${Math.round(k.F * crop)} mm full-frame equivalent` : null), stat('Aperture', `f/${k.fr.toFixed(1)}`, `${k.D.toFixed(0)} mm opening`), stat('Exposures', subText())),
         cam ? null : el('p', { class: 'small', style: 'color:var(--gold);margin:0.6rem 0 0' }, 'Add your camera body to get photography ratings.'));
     } else {
-      const flag = (v) => (v.mag > k.maxUseful ? '⚠️ too high' : v.exit > 7 ? 'wider than your pupil' : v.mag >= k.D * 1.2 ? 'planets, doubles' : v.mag >= k.D * 0.5 ? 'globulars, small nebulae' : 'finding, big objects');
+      const flag = (v) => (v.mag > k.maxUseful ? '⚠️ too high' : v.exit > 7 ? 'wider than your pupil' : v.reducer ? (v.vignette ? 'widest views (edges darken)' : 'wider views') : v.mag >= k.D * 1.2 ? 'planets, doubles' : v.mag >= k.D * 0.5 ? 'globulars, small nebulae' : 'finding, big objects');
       const rows = k.views.map((v) => el('tr', {}, el('td', {}, v.label), el('td', { class: 'num' }, Math.round(v.mag) + '×'), el('td', { class: 'num' }, v.tfov >= 60 ? (v.tfov / 60).toFixed(2) + '°' : Math.round(v.tfov) + '′'), el('td', { class: 'num' }, v.exit.toFixed(1) + ' mm'), el('td', { class: 'small muted' }, flag(v))));
       main = el('div', { class: 'card' },
         el('h3', {}, kind === 'smart' ? 'What your smart telescope can do' : 'What your telescope can do'),
@@ -362,8 +366,16 @@
             stat(kind === 'lens' ? 'Field' : 'Field (prime focus)', `${Math.round((cam.w / fe) * 3437.75)}′ × ${Math.round((cam.h / fe) * 3437.75)}′`, (cam.w / fe) * 57.3 > 2 ? `${((cam.w / fe) * 57.3).toFixed(1)}° wide` : null),
             stat('Image scale', `${((206.265 * cam.px) / fe).toFixed(2)}″/px`),
             kind === 'lens' ? null : stat('Ideal for planets', `≈f/${Math.round(cam.px * 5)}`, `You're at f/${k.fr.toFixed(1)}${k.barlow ? ` (f/${(k.fr * k.barlow.factor).toFixed(0)} with Barlow)` : ''}`),
-            kind === 'lens' ? null : stat('Deep-sky subs', subText())),
-          el('p', { class: 'small', style: 'margin:0.7rem 0 0' }, el('strong', {}, 'Connecting it: '), adapterText(cam, setup)))
+            kind === 'lens' ? null : stat('Deep-sky subs', subText()),
+            fr ? (() => {
+              // The reducer lights a limited circle; bigger sensors get dark corners.
+              const diag = Math.hypot(cam.w, cam.h);
+              const c = k.reducer.circle && diag > k.reducer.circle * 1.05 ? k.reducer.circle / diag : 1;
+              return stat(`With the ${k.reducer.nominal || k.reducer.factor}× reducer`, `≈${Math.round(fr)} mm · f/${(fr / k.D).toFixed(1)}`, `${Math.round(((cam.w * c) / fr) * 3437.75)}′ × ${Math.round(((cam.h * c) / fr) * 3437.75)}′ usable${c < 1 ? ' (corners dark: crop)' : ''} · ${((k.fr * k.fr) / ((fr / k.D) ** 2)).toFixed(1)}× brighter`);
+            })() : null),
+          el('p', { class: 'small', style: 'margin:0.7rem 0 0' }, el('strong', {}, 'Connecting it: '), adapterText(cam, setup)),
+          fr ? el('p', { class: 'small', style: 'margin:0.4rem 0 0' }, el('strong', {}, 'Reducer: '), 'screw it onto the front of the camera’s 1.25″ nosepiece (or onto an eyepiece for viewing). Tonight’s photo ratings say when it helps.') : null,
+          (setup.filters || []).includes('lp') ? el('p', { class: 'small', style: 'margin:0.4rem 0 0' }, el('strong', {}, 'Light-pollution filter: '), 'screws into the nosepiece too. Use it for nebulae; leave it off for galaxies, clusters, the Moon and planets.') : null)
       : null;
     return el('div', { class: 'kit-numbers' }, main, camBox);
   }
@@ -380,6 +392,26 @@
       kit.active = s.id;
       return s;
     };
+    // Accessories go into the current setup.
+    if (x.kind === 'filter' || x.kind === 'reducer' || x.kind === 'barlow') {
+      const k = kindOf(setup);
+      const fits = x.kind === 'filter' ? k === 'telescope' || k === 'lens' : k === 'telescope';
+      if (!setup.scope || !fits) {
+        App.sheet(`Add ${x.item.name}`, el('p', {}, x.kind === 'filter' ? 'Filters fit telescopes and camera lenses. Choose or add one of those setups first.' : 'This fits telescopes. Choose a telescope setup first (tap its name above), then add it.'));
+        return;
+      }
+      if (x.kind === 'filter') setup.filters = [...new Set([...(setup.filters || []), x.item.id])];
+      if (x.kind === 'reducer') {
+        if (x.item.fit === 'sct' && setup.scope.type !== 'sct') {
+          App.sheet(`Add ${x.item.name}`, el('p', {}, `${x.item.note} Try the 0.5× 1.25″ reducer instead.`));
+          return;
+        }
+        setup.reducerId = x.item.id;
+      }
+      if (x.kind === 'barlow') setup.barlowId = x.item.id;
+      selected = x.kind === 'filter' ? 'filters' : x.kind;
+      return commit();
+    }
     if (x.kind === 'mount') {
       setup.mountId = x.item.id;
       return commit();
@@ -445,7 +477,7 @@
       // Universal search.
       section.append(el('div', { class: 'card kit-search' },
         el('h3', {}, kit.starter ? '🔭 Find your gear' : '🔎 Add or change gear'),
-        el('p', { class: 'small muted', style: 'margin:0 0 0.5rem' }, 'Telescopes, smart telescopes, cameras, camera lenses, binoculars and mounts.'),
+        el('p', { class: 'small muted', style: 'margin:0 0 0.5rem' }, 'Telescopes, smart telescopes, cameras, camera lenses, binoculars, mounts and accessories (filters, reducers, Barlows).'),
         searchBox((x) => chooseFromSearch(x, kit, setup, redraw), { showPopular: kit.starter })));
 
       if (!setup?.scope) {

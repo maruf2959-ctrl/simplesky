@@ -71,15 +71,24 @@
       const mag = Number(setup.scope.magnification) || 1;
       views.push({ label: type === 'eye' ? 'Naked eye' : `${mag}× binoculars`, mag, tfov: (Number(setup.scope.field) || 6) * 60, exit: D / mag, fixed: true });
     }
-    for (const ep of type === 'lens' || type === 'binoculars' || type === 'eye' ? [] : setup.eyepieces || []) {
+    const telescope = !['lens', 'binoculars', 'eye', 'smart'].includes(type);
+    // A reducer made for SCT threads can't be fitted to other telescopes.
+    const useReducer = telescope && reducer && !(reducer.fit === 'sct' && type !== 'sct') ? reducer : null;
+    // The widest true field the focuser can pass: ≈27 mm field stop through 1.25″, ≈46 mm through 2″.
+    const maxField = F ? ((setup.diagonalId === 'd2' ? 46 : 27) / F) * 3437.75 : Infinity;
+    for (const ep of telescope ? setup.eyepieces || [] : []) {
       const f = Number(ep.focal);
       if (!f) continue;
       const add = (factor, label) => {
         const mag = (F * factor) / f;
-        views.push({ label, mag, tfov: (ep.afov / mag) * 60, exit: D / mag, focal: f, barlow: factor > 1 });
+        const raw = (ep.afov / mag) * 60;
+        // A reducer can't widen the view beyond what the baffles and focuser pass: the edges darken instead.
+        const limit = factor < 1 ? maxField * 1.3 : maxField;
+        views.push({ label, mag, tfov: Math.min(raw, limit), exit: D / mag, focal: f, barlow: factor > 1, reducer: factor < 1, vignette: factor < 1 && raw > maxField * 1.05 });
       };
       add(1, `${f} mm`);
       if (barlow) add(barlow.factor, `${f} mm + ${barlow.factor}× Barlow`);
+      if (useReducer) add(useReducer.factor, `${f} mm + ${useReducer.nominal || useReducer.factor}× reducer`);
     }
     views.sort((a, b) => a.mag - b.mag);
     const fixedView = type === 'binoculars' || type === 'eye';
@@ -92,7 +101,7 @@
       fr: F ? F / D : 0,
       mount,
       barlow,
-      reducer,
+      reducer: useReducer,
       camera,
       views,
       maxUseful,
@@ -136,6 +145,7 @@
     const reasons = [];
     let score;
     let view = null;
+    let tip = null;
     // Smart scopes and camera lenses are camera-only; see imaging().
     if (k.type === 'smart' || k.type === 'lens') return null;
     const simple = k.type === 'eye' || k.type === 'binoculars';
@@ -215,6 +225,16 @@
       if (nebula && (k.hasFilter('uhc') || k.hasFilter('oiii'))) {
         score += 10;
         reasons.push('Your UHC/OIII filter boosts the contrast.');
+        tip = 'Use your UHC/OIII filter';
+      } else if (nebula && k.hasFilter('lp')) {
+        // Broadband light-pollution filters cut sodium/LED skyglow but pass the nebula's emission lines.
+        const boost = ctx.bortle >= 7 ? 7 : ctx.bortle >= 5 ? 5 : 2;
+        score += boost;
+        reasons.push(ctx.bortle >= 5 ? 'Your light-pollution filter darkens the sky behind the nebula, so it stands out more.' : 'Your light-pollution filter helps a little; under dark skies it matters less.');
+        tip = 'Use your light-pollution filter';
+      } else if (k.hasFilter('lp') && (t.type === 'galaxy' || t.type === 'open' || t.type === 'globular')) {
+        reasons.push('Leave the light-pollution filter off: it dims galaxies and star clusters about as much as the sky.');
+        tip = 'Filter off';
       }
       if (ctx.bortle >= 6 && (t.type === 'galaxy' || t.type === 'nebula') && score < 70) reasons.push('Light pollution washes out faint detail. A darker site makes a big difference.');
       const big = Math.max(t.w, t.h);
@@ -227,7 +247,8 @@
       if (t.type === 'globular') reasons.push(k.D >= 120 ? 'Should start resolving into stars at high power.' : 'A fuzzy ball; resolving stars needs more aperture.');
       const want = t.type === 'pn' && big < 2 ? 150 : t.type === 'globular' ? 120 : t.type === 'galaxy' ? 60 : 40;
       view = nearestView(k.views, Math.min(want, k.maxUseful), k.maxUseful);
-      if (big > 20) view = k.views.find((v) => !v.barlow) || view;
+      if (big > 20) view = k.views.filter((v) => !v.barlow).reduce((a, v) => (!a || v.tfov > a.tfov ? v : a), null) || view;
+      if (view?.reducer) reasons.push(`Fit the reducer to the eyepiece for a wider ${Math.round(view.tfov)}′ view${view.vignette ? '; the edges will darken a little' : ''}.`);
       // Moon interference.
       if (ctx.moon?.up && ctx.moon.illum > 0.25) {
         const pen = ctx.moon.illum * 35 * Math.max(0, 1 - ctx.moon.sep / 120);
@@ -240,7 +261,7 @@
     const af = altFactor(ctx.alt, t.type === 'planet' || t.type === 'moon');
     if (af < 1 && ctx.alt != null) reasons.push(ctx.alt < 15 ? `Low (${Math.round(ctx.alt)}°): looking through lots of turbulent air.` : `Not very high (${Math.round(ctx.alt)}°).`);
     score = Math.round(clamp(score * af, 0, 99));
-    return { score, label: labelFor(score), reasons, view };
+    return { score, label: labelFor(score), reasons, view, tip };
   }
 
   // ---------------------------------------------------------- imaging rating
@@ -273,7 +294,7 @@
       const fl = best.fr * k.D;
       const scale = (206.265 * cam.px) / fl;
       if (t.type === 'moon') {
-        const fovMin = (Math.min(cam.w, cam.h) / (k.F * (k.reducer?.factor || 1))) * 3437.75;
+        const fovMin = (Math.min(cam.w, cam.h) / k.F) * 3437.75;
         score = fovMin >= 31 ? 92 : 80;
         reasons.push(fovMin >= 31 ? 'The whole Moon fits in one frame.' : `Field is ${Math.round(fovMin)}′, so shoot a mosaic for the full Moon (or close-ups).`);
       } else {
@@ -291,64 +312,112 @@
       return mk(score * altFactor(ctx.alt, true), reasons);
     }
 
-    // Deep sky.
+    // Deep sky: rate with and without the reducer (when one is fitted) and recommend the better.
     if (t.type === 'double') return mk(70 * altFactor(ctx.alt), ['Short exposures, easy colourful result.']);
-    const fe = k.F * (k.reducer?.factor || 1);
-    const fr = fe / k.D;
-    let sub;
-    const corner = Math.hypot(cam.w, cam.h) / 2 / (cam.px / 1000);
-    if (mountType === 'smart' || kind === 'smart') {
-      sub = 10;
-      reasons.push('Smart scope: auto-stacks 10 s frames and handles field rotation.');
-    } else if (mountType === 'altaz-goto') {
-      const track = (k.mount.track1000 * 1000) / fe;
-      const w = Astro.fieldRotationRate(Math.max(ctx.alt || 30, 10), ctx.az ?? 180, ctx.lat ?? 51);
-      const rot = 1 / (corner * w);
-      sub = Math.min(track, rot);
-      reasons.push(`Alt-az mount: subs ≈${sub < 10 ? sub.toFixed(1) : Math.round(sub)} s (${rot < track ? 'field rotation' : 'tracking'} limited).`);
-    } else if (mountType === 'eq-goto' || mountType === 'tracker') {
-      sub = Math.min(300, (k.mount.track1000 * 1000) / fe);
-      if (mountType === 'tracker' && fe > 600) reasons.push('A star tracker struggles to carry and track this focal length.');
-      reasons.push(`Equatorial tracking: ≈${Math.round(sub)} s subs unguided.`);
-    } else {
-      // No tracking: the "500 rule" keeps stars round for about 500 ÷ (focal length × crop factor) seconds.
-      const crop = 43.27 / Math.hypot(cam.w, cam.h);
-      sub = Math.min(30, 500 / (fe * crop));
-      if (sub < 0.5) return mk(t.mag < 5 && t.type !== 'galaxy' ? 12 : 3, ['No motorised tracking: at this focal length stars trail in under half a second. Only the Moon and planets (as video) are practical.']);
-      reasons.push(`No tracking: keep exposures to ≈${sub < 10 ? sub.toFixed(1) : Math.round(sub)} s (the 500 rule) and stack lots of them.`);
+    const configs = [{ fe: k.F, reducer: false }];
+    if (k.reducer) configs.push({ fe: k.F * k.reducer.factor, reducer: true });
+    let best = null;
+    for (const cfg of configs) {
+      const r = deepSky(cfg);
+      if (!best || r.score > best.score) best = r;
     }
-    if (mountType === 'tracker' && fe > 600) sub = Math.min(sub, 5);
-    const sqm = sqmFor(ctx.bortle);
-    const speed = sub / (fr * fr);
-    const C = 2.5 * log10(speed / 1.2);
-    const difficulty = (t.type === 'open' ? t.mag + 14.5 : sbAvg(t) - (t.core || 0)) - 20;
-    const x = difficulty - C + (20.3 - sqm) * 0.6;
-    score = 132 - 16 * x;
-    if (sub < 15 && cam.rn > 2) {
-      score -= 8;
-      reasons.push(`Higher read noise (${cam.rn} e⁻) costs you on short subs.`);
+    if (configs.length > 1 && best.sub != null) {
+      best.reasons.unshift(best.cfg.reducer
+        ? `Use the ${k.reducer.nominal || k.reducer.factor}× reducer: ≈${Math.round(best.cfg.fe)} mm at f/${(best.cfg.fe / k.D).toFixed(1)}, brighter and wider.`
+        : `Leave the reducer off: this target suits the full ${k.F} mm.`);
     }
-    const fw = (cam.w / fe) * 3437.75;
-    const fh = (cam.h / fe) * 3437.75;
-    const inFrame = Math.min(1, Math.max(fw, fh) / Math.max(t.w, t.h)) * Math.min(1, Math.min(fw, fh) / Math.min(t.w, t.h));
-    if (inFrame < 0.35) {
-      score = Math.min(score - ((t.core || 0) >= 1 ? 6 : 15), 70);
-      reasons.push(`Frame is ${Math.round(fw)}′×${Math.round(fh)}′: only the core of this ${Math.round(Math.max(t.w, t.h))}′ target fits.`);
-    } else if ((t.w * t.h) / (fw * fh) < 0.01) {
-      score = Math.min(score - 12, 78);
-      reasons.push('Small in the frame. Crop the result, or use more focal length.');
-    } else reasons.push(`Frames nicely (${Math.round(fw)}′×${Math.round(fh)}′ field).`);
-    if (ctx.moon?.up && ctx.moon.illum > 0.3) {
-      const pen = ctx.moon.illum * 25 * Math.max(0, 1 - ctx.moon.sep / 120);
-      if (pen > 3) {
-        score -= pen;
-        reasons.push('Moonlight adds noise. Choose another night or use a narrowband filter.');
+    return { ...mk(best.score * altFactor(ctx.alt), [...reasons, ...best.reasons]), sub: best.sub, frames: best.frames, minutes: best.minutes, useReducer: best.cfg.reducer, tip: best.tip, fe: best.cfg.fe };
+
+    // One deep-sky configuration (prime focus, or with the reducer).
+    function deepSky(cfg) {
+      const why = [];
+      let tip = null;
+      const fe = cfg.fe;
+      const fr = fe / k.D;
+      // A reducer lights only a limited circle; bigger sensors get dark corners and need cropping.
+      let w = cam.w, h = cam.h;
+      const diag = Math.hypot(cam.w, cam.h);
+      let vignetted = false;
+      if (cfg.reducer && k.reducer.circle && diag > k.reducer.circle * 1.05) {
+        const c = k.reducer.circle / diag;
+        w *= c;
+        h *= c;
+        vignetted = true;
       }
+      let sub;
+      const corner = Math.hypot(w, h) / 2 / (cam.px / 1000);
+      if (mountType === 'smart' || kind === 'smart') {
+        sub = 10;
+        why.push('Smart scope: auto-stacks 10 s frames and handles field rotation.');
+      } else if (mountType === 'altaz-goto') {
+        const track = (k.mount.track1000 * 1000) / fe;
+        const rate = Astro.fieldRotationRate(Math.max(ctx.alt || 30, 10), ctx.az ?? 180, ctx.lat ?? 51);
+        const rot = 1 / (corner * rate);
+        sub = Math.min(track, rot);
+        why.push(`Alt-az mount: subs ≈${sub < 10 ? sub.toFixed(1) : Math.round(sub)} s (${rot < track ? 'field rotation' : 'tracking'} limited).`);
+      } else if (mountType === 'eq-goto' || mountType === 'tracker') {
+        sub = Math.min(300, (k.mount.track1000 * 1000) / fe);
+        if (mountType === 'tracker' && fe > 600) why.push('A star tracker struggles to carry and track this focal length.');
+        why.push(`Equatorial tracking: ≈${Math.round(sub)} s subs unguided.`);
+      } else {
+        // No tracking: the "500 rule" keeps stars round for about 500 ÷ (focal length × crop factor) seconds.
+        const crop = 43.27 / diag;
+        sub = Math.min(30, 500 / (fe * crop));
+        if (sub < 0.5) return { cfg, score: t.mag < 5 && t.type !== 'galaxy' ? 12 : 3, sub: null, reasons: ['No motorised tracking: at this focal length stars trail in under half a second. Only the Moon and planets (as video) are practical.'] };
+        why.push(`No tracking: keep exposures to ≈${sub < 10 ? sub.toFixed(1) : Math.round(sub)} s (the 500 rule) and stack lots of them.`);
+      }
+      if (mountType === 'tracker' && fe > 600) sub = Math.min(sub, 5);
+      const sqm = sqmFor(ctx.bortle);
+      const speed = sub / (fr * fr);
+      const C = 2.5 * log10(speed / 1.2);
+      const difficulty = (t.type === 'open' ? t.mag + 14.5 : sbAvg(t) - (t.core || 0)) - 20;
+      let x = difficulty - C + (20.3 - sqm) * 0.6;
+      // Filters: narrowband and broadband light-pollution filters help emission nebulae most.
+      const nebula = t.type === 'nebula' || t.type === 'pn';
+      if (nebula && (k.hasFilter('uhc') || k.hasFilter('oiii'))) {
+        x -= 0.6;
+        why.push('Shoot through your UHC/OIII filter to cut the skyglow.');
+        tip = 'Use your UHC/OIII filter';
+      } else if (nebula && k.hasFilter('lp')) {
+        x -= Math.min(0.8, 0.2 + 0.1 * Math.max(0, ctx.bortle - 4));
+        why.push('Shoot through your light-pollution filter: it cuts town skyglow but lets the nebula’s light through.');
+        tip = 'Use your light-pollution filter';
+      } else if (k.hasFilter('lp') && ctx.bortle >= 6 && t.type !== 'double') {
+        x -= 0.15;
+        why.push('Your light-pollution filter helps a little against skyglow here; fix the colour cast when processing.');
+        tip = 'Filter optional';
+      }
+      let score = 132 - 16 * x;
+      if (sub < 15 && cam.rn > 2) {
+        score -= 8;
+        why.push(`Higher read noise (${cam.rn} e⁻) costs you on short subs.`);
+      }
+      const fw = (w / fe) * 3437.75;
+      const fh = (h / fe) * 3437.75;
+      if (vignetted) {
+        score -= 4;
+        why.push(`The reducer only lights a ≈${k.reducer.circle} mm circle, so this sensor’s corners go dark. Crop to about ${Math.round(fw)}′×${Math.round(fh)}′.`);
+      }
+      const inFrame = Math.min(1, Math.max(fw, fh) / Math.max(t.w, t.h)) * Math.min(1, Math.min(fw, fh) / Math.min(t.w, t.h));
+      if (inFrame < 0.35) {
+        score = Math.min(score - ((t.core || 0) >= 1 ? 6 : 15), 70);
+        why.push(`Frame is ${Math.round(fw)}′×${Math.round(fh)}′: only the core of this ${Math.round(Math.max(t.w, t.h))}′ target fits.`);
+      } else if ((t.w * t.h) / (fw * fh) < 0.01) {
+        score = Math.min(score - 12, 78);
+        why.push('Small in the frame. Crop the result, or use more focal length.');
+      } else if (!vignetted) why.push(`Frames nicely (${Math.round(fw)}′×${Math.round(fh)}′ field).`);
+      if (ctx.moon?.up && ctx.moon.illum > 0.3) {
+        const pen = ctx.moon.illum * 25 * Math.max(0, 1 - ctx.moon.sep / 120);
+        if (pen > 3) {
+          score -= pen;
+          why.push(nebula && (k.hasFilter('uhc') || k.hasFilter('oiii')) ? 'Moonlight adds noise; your narrowband filter helps.' : 'Moonlight adds noise. Choose another night or use a narrowband filter.');
+        }
+      }
+      const mins = Math.round(clamp(15 * 2 ** (x - 3), 10, 240));
+      const frames = Math.ceil((mins * 60) / Math.max(sub, 1));
+      why.push(`Aim for ~${mins >= 60 ? (mins / 60).toFixed(1) + ' h' : mins + ' min'} total (${frames.toLocaleString('en-GB')} × ${sub < 10 ? sub.toFixed(1) : Math.round(sub)} s).`);
+      return { cfg, score, reasons: why, sub, frames, minutes: mins, tip };
     }
-    const mins = Math.round(clamp(15 * 2 ** (x - 3), 10, 240));
-    const frames = Math.ceil((mins * 60) / Math.max(sub, 1));
-    reasons.push(`Aim for ~${mins >= 60 ? (mins / 60).toFixed(1) + ' h' : mins + ' min'} total (${frames.toLocaleString('en-GB')} × ${sub < 10 ? sub.toFixed(1) : Math.round(sub)} s).`);
-    return { ...mk(score * altFactor(ctx.alt), reasons), sub, frames, minutes: mins };
 
     function mk(s, r) {
       const sc = Math.round(clamp(s, 0, 99));

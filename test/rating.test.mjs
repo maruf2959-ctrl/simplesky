@@ -79,3 +79,43 @@ test('a DSLR with a short lens on a tripod suits big targets better than the 127
   assert.ok(find(scope, 'saturn').imaging.score > find(tripod, 'saturn').imaging.score + 20);
   assert.equal(find(tripod, 'M42').visual, null, 'a camera lens has no viewing rating');
 });
+
+const withAccessories = (extra) => () => ({ ...slt(), cameraId: 'nikon-d5300', ...extra });
+const kFor = (s) => Rating.derive(s, gear);
+
+test('a 0.5x reducer adds wider, lower-power eyepiece views', () => {
+  const k = kFor({ ...slt(), reducerId: 'r05' });
+  const plain = k.views.find((v) => v.label === '25 mm');
+  const reduced = k.views.find((v) => v.reducer && v.focal === 25);
+  assert.ok(reduced, 'expected a "25 mm + 0.5× reducer" view');
+  assert.ok(reduced.mag < plain.mag && reduced.tfov > plain.tfov);
+});
+
+test('the reducer is recommended for big targets and skipped for tiny ones', () => {
+  const p = planFor(null, withAccessories({ reducerId: 'r05' }));
+  const plain = planFor(null, withAccessories({}));
+  assert.equal(find(p, 'M42').imaging.useReducer, true);
+  assert.ok(find(p, 'M42').imaging.score >= find(plain, 'M42').imaging.score);
+  assert.equal(find(p, 'M57').imaging.useReducer, false);
+});
+
+test('a big sensor behind the 1.25" reducer is warned about dark corners; a small one is not', () => {
+  const dslr = find(planFor(null, withAccessories({ reducerId: 'r05' })), 'M42').imaging.reasons.join(' ');
+  const astro = find(planFor(null, withAccessories({ reducerId: 'r05', cameraId: 'asi585mc' })), 'M42').imaging.reasons.join(' ');
+  assert.match(dslr, /corners go dark/);
+  assert.doesNotMatch(astro, /corners go dark/);
+});
+
+test('a light-pollution filter helps nebulae under town skies but not galaxies', () => {
+  const p = planFor(null, withAccessories({ filters: ['lp'] }));
+  const plain = planFor(null, withAccessories({}));
+  assert.ok(find(p, 'M42').visual.score > find(plain, 'M42').visual.score);
+  assert.ok(find(p, 'M42').imaging.score > find(plain, 'M42').imaging.score);
+  assert.equal(find(p, 'M42').visual.tip, 'Use your light-pollution filter');
+  assert.equal(find(p, 'M81').visual.score, find(plain, 'M81').visual.score);
+  assert.equal(find(p, 'M81').visual.tip, 'Filter off');
+});
+
+test('an SCT reducer is not used on a Maksutov', () => {
+  assert.equal(kFor({ ...slt(), reducerId: 'r063' }).reducer, null);
+});
