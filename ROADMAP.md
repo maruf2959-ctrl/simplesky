@@ -51,11 +51,11 @@ GitHub Support (ticket #4871705) cleared the restrictions on 30 Oct 2026: it was
 
 - **Personal use first:** no accounts. Kit and location are saved on the device (browser storage), and the whole app works offline where possible.
 - **Hosting:** stays free, using GitHub Pages plus a daily GitHub Action for listings and news.
-- **Stack:** plain HTML, CSS and JavaScript with no build step, kept simple so any future session can continue it. Small libraries from a CDN only where they earn their place (e.g. Leaflet for the map).
+- **Stack:** plain HTML, CSS and JavaScript with no build step, kept simple so any future session can continue it. Small libraries from a CDN only where they earn their place (e.g. MapLibre GL for the 3D map).
 - **Installable phone app (PWA):** yes. Add to Home Screen gives a full-screen app feel with the bottom tab bar.
 - **Data sources (all free):**
   - Weather and cloud: Open-Meteo (cloud layers, humidity/dew, wind). Optionally 7Timer! for astro seeing and transparency.
-  - Map: OpenStreetMap tiles via Leaflet. NASA GIBS "Black Marble" night-lights layer as the light-pollution view. The Bortle number is an estimate, so label it that way.
+  - Map: MapLibre GL with Esri World Imagery (satellite) and labels, 3D terrain from the open AWS/Mapzen terrain tiles (terrarium, virtual-hosted `elevation-tiles-prod.s3.amazonaws.com` URL, which sends CORS headers), and an Esri dark-grey option. NASA GIBS "Black Marble" night-lights layer as the light-pollution view. All keyless. The Bortle number is an estimate, so label it that way.
   - Sky positions: computed in the browser (already done for Messier targets, Jupiter and Saturn; extend to the Moon, all planets and bright stars).
   - Events: computed where possible (moon phases, planet events, meteor-shower table). News headlines are fetched by the daily Action from public RSS feeds (e.g. NASA, ESA).
   - Telescope search: a **curated database** (`data/telescopes.json`) of popular beginner and intermediate scopes, mounts and accessories. No free public telescope-spec API exists. Anything missing can be added as custom gear.
@@ -102,7 +102,15 @@ GitHub Support (ticket #4871705) cleared the restrictions on 30 Oct 2026: it was
 - [x] **Pictures:** Explore tab (searchable photo gallery), Events thumbnails, and a simulated **eyepiece view and camera frame** at your kit's real field of view.
 - [x] **Desktop layout:** left sidebar, two-column Tonight, Kit and Events, a card dashboard on Home, and centred dialogs. Phones keep the bottom tab bar.
 - [x] **Stargazing rating and map** (owner request, 1 Nov 2026): `assets/conditions.js` rates each hour from cloud, transparency, steadiness (jet stream), wind and gusts, Moon and darkness, with a verdict. The Location screen has an hour slider, factor bars, a forecast grid map (9×9 points, Open-Meteo multi-location, light pollution sampled per square from NASA tiles, sea squares excluded) and "best spot nearby". It's fetched when opened, with no scheduled jobs.
-- [ ] Next ideas: per-lens zoom setting (choose any focal length), a session log, and the two missing photos (Blue Snowball, Double Double) if the Wikimedia retry fails.
+
+## v4 (21 Dec 2026, owner's new accessories)
+
+- [x] **0.5× 1.25″ focal reducer** (screws onto an eyepiece or camera nosepiece) and **1.25″ light-pollution filter** in the gear catalogue, searchable and addable to any setup. An SCT-thread reducer is refused on a Maksutov.
+- [x] **Ratings use them.** Viewing: an extra, wider "eyepiece + reducer" view for big objects; the LP filter helps nebulae (more under brighter skies) and is flagged "Filter off" for galaxies and clusters. Photography: each object is rated with and without the reducer (≈900 mm f/7.1 on the 127 SLT, about 2.8× brighter), picking the better one; dark-corner warning when the sensor is bigger than the reducer's illuminated circle (D5300: crop to the centre); the LP filter lifts nebula photo scores, more so under brighter skies. Tonight shows chips such as "🔭 Reducer on" and "🟢 Use your light-pollution filter".
+- [x] **3D satellite map** (MapLibre GL): satellite imagery with labels, 3D terrain, tilt/compass, fullscreen and scale controls, a dark-map option with hillshade, night lights and the forecast grid on top, a best-spot marker, and a message when WebGL isn't available. Two-finger drag on phones so the page still scrolls.
+- [x] **Real night-sky photos** for the 12 objects that showed a constellation chart, an infrared space-telescope image, the wrong region or nothing (Albireo, Castor, Almach, Algieba, Cor Caroli, Double Double, Blue Snowball, Ring, Eskimo, M52, M38, M106). Picked by hand from Wikimedia Commons to look like a backyard telescope view, with credits. The picks live in `IMAGE_OVERRIDE` in `scripts/build-object-info.py` (`--only M57,M106` refreshes chosen ones).
+- [x] Fixed: a quick double location change (pin, then the automatic Bortle estimate) could show the Location page twice.
+- [ ] Next ideas: per-lens zoom setting (choose any focal length) and a session log.
 
 ## Build plan
 
@@ -131,7 +139,7 @@ GitHub Support (ticket #4871705) cleared the restrictions on 30 Oct 2026: it was
 
 ### Phase 3: Location and Map ✅
 - [x] Set location by GPS, postcode/town search (postcodes.io, Open-Meteo geocoding) or tapping the map
-- [x] Leaflet map (Esri dark-grey base) with a NASA Black Marble night-lights layer and an automatic Bortle estimate read from it (manual override)
+- [x] Map (Leaflet at first, MapLibre 3D satellite since v4) with a NASA Black Marble night-lights layer and an automatic Bortle estimate read from it (manual override)
 - [x] Panel of stargazer variables: sunset/sunrise, darkness window, Moon, cloud by layer, temperature and dew point, dew risk, wind, humidity
 - [ ] Next: "find darker skies near me" (scan the night-lights layer for nearby dark spots)
 
@@ -165,6 +173,8 @@ GitHub Support (ticket #4871705) cleared the restrictions on 30 Oct 2026: it was
 - [ ] Observing lists and Messier marathon tracker
 
 ## Changelog
+
+- **21 Dec 2026:** v4 built locally: reducer and LP filter in ratings, 3D satellite map, replacement photos. 23 tests passing. Not pushed yet.
 
 - **1 Nov 2026:** New Saturn app icon (`scripts/make-icon.py` draws every size: home screen, favicon, maskable).
 

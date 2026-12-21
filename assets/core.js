@@ -198,9 +198,12 @@
       const v = views[name];
       if (!v?.rendered) return;
       if (current === name) {
-        const section = $('#view-' + name);
-        section.replaceChildren();
-        v.render(section);
+        // Render into a fresh copy of the section. A slower render that is still
+        // awaiting data then fills the detached old one instead of doubling the page.
+        const old = $('#view-' + name);
+        const section = old.cloneNode(false);
+        old.replaceWith(section);
+        Promise.resolve(v.render(section)).catch((e) => console.error(e));
       } else v.rendered = false;
     });
   }

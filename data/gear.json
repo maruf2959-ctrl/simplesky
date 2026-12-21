@@ -182,44 +182,68 @@
   {
    "id": "b15",
    "name": "1.5× Barlow",
-   "factor": 1.5
+   "factor": 1.5,
+   "aliases": "1.5x barlow lens"
   },
   {
    "id": "b2",
    "name": "2× Barlow",
-   "factor": 2
+   "factor": 2,
+   "aliases": "2x barlow lens"
   },
   {
    "id": "b25",
    "name": "2.5× Powermate/Barlow",
-   "factor": 2.5
+   "factor": 2.5,
+   "aliases": "2.5x barlow lens"
   },
   {
    "id": "b3",
    "name": "3× Barlow",
-   "factor": 3
+   "factor": 3,
+   "aliases": "3x barlow lens"
   }
  ],
  "reducers": [
   {
    "id": "r05",
-   "name": "0.5× 1.25″ reducer (small sensors)",
-   "factor": 0.6
+   "name": "0.5× focal reducer, 1.25″ (screws onto an eyepiece or camera nosepiece)",
+   "factor": 0.6,
+   "nominal": 0.5,
+   "circle": 14,
+   "fit": "1.25",
+   "note": "Real reduction depends on spacing: usually 0.55–0.65×. Lights a ≈14 mm circle evenly.",
+   "aliases": "0.5x 0.5 x half focal reducer 1.25 inch eyepiece nosepiece screw-in"
   },
   {
    "id": "r063",
-   "name": "f/6.3 SCT reducer (0.63×)",
-   "factor": 0.63
+   "name": "f/6.3 SCT reducer-corrector (0.63×)",
+   "factor": 0.63,
+   "nominal": 0.63,
+   "circle": 24,
+   "fit": "sct",
+   "note": "Needs SCT rear threads (not Maks like the 127 SLT).",
+   "aliases": "celestron f6.3 0.63 sct reducer corrector"
   },
   {
    "id": "r07",
-   "name": "0.7× reducer",
-   "factor": 0.7
+   "name": "0.7× reducer (2″)",
+   "factor": 0.7,
+   "nominal": 0.7,
+   "circle": 30,
+   "fit": "2",
+   "note": "Usually matched to one telescope.",
+   "aliases": "0.7x reducer"
   },
   {
    "id": "r085",
-   "name": "0.85× reducer-flattener",
-   "factor": 0.85
+   "name": "0.85× reducer-flattener (2″)",
+   "factor": 0.85,
+   "nominal": 0.85,
+   "circle": 44,
+   "fit": "2",
+   "note": "Full-frame coverage on matched refractors.",
+   "aliases": "0.85x reducer flattener"
   }
  ],
  "diagonals": [
@@ -269,31 +293,38 @@
  "filters": [
   {
    "id": "moon",
-   "name": "Moon (ND) filter"
+   "name": "Moon filter (neutral density)",
+   "aliases": "moon nd neutral density glare"
   },
   {
    "id": "uvir",
-   "name": "UV/IR-cut filter"
+   "name": "UV/IR-cut filter",
+   "aliases": "uv ir cut uvir luminance"
   },
   {
    "id": "uhc",
-   "name": "UHC nebula filter"
+   "name": "UHC nebula filter",
+   "aliases": "uhc ultra high contrast nebula narrowband"
   },
   {
    "id": "oiii",
-   "name": "OIII filter"
+   "name": "OIII filter",
+   "aliases": "oiii o3 oxygen nebula narrowband"
   },
   {
    "id": "lp",
-   "name": "Light-pollution (CLS/L-eNhance)"
+   "name": "Light-pollution filter (broadband: CLS, SVBony, Neodymium…)",
+   "aliases": "light pollution lp cls city broadband skyglow 1.25 inch 2 inch filter neodymium moon and skyglow svbony"
   },
   {
    "id": "solar",
-   "name": "White-light solar film (full aperture only!)"
+   "name": "White-light solar film (full aperture only!)",
+   "aliases": "solar sun film baader"
   },
   {
    "id": "colour",
-   "name": "Planetary colour filters"
+   "name": "Planetary colour filters",
+   "aliases": "colour color planetary filter set red blue green yellow"
   }
  ],
  "cameras": [

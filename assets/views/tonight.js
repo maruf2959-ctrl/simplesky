@@ -110,6 +110,16 @@
   }
 
   // ------------------------------------------------------------- item card
+  // Short reminders for the accessories in the kit: filter on/off, reducer on/off.
+  function kitTips(e, mode) {
+    const tips = [];
+    const r = mode === 'photo' ? e.imaging : e.visual;
+    if (r?.tip) tips.push(r.tip.startsWith('Use') ? `🟢 ${r.tip}` : `⚪ ${r.tip}`);
+    if (mode === 'photo' && e.imaging?.useReducer) tips.push('🔭 Reducer on');
+    if (mode !== 'photo' && e.visual?.view?.reducer) tips.push('🔭 Reducer on the eyepiece');
+    return tips.length ? el('div', { class: 'kit-tips' }, tips.map((x) => el('span', {}, x))) : null;
+  }
+
   // If another of the user's setups does clearly better on this object, say so.
   function betterWith(e, score) {
     const top = e.setups?.[0];
@@ -135,6 +145,7 @@
           el('span', {}, upNow ? `Up now ${Math.round(e.now.alt)}° ${App.compass(e.now.az)}` : `Best ${fmtTime(when)}`),
           el('span', {}, `Peak ${Math.round(e.best.alt)}°`),
           sky != null ? el('span', {}, `Sky ${App.scoreLabel(sky).toLowerCase()}`) : null),
+        kitTips(e, mode),
         betterWith(e, score)),
       App.scoreRing(score, r?.label));
   }

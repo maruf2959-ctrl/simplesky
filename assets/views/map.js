@@ -183,20 +183,24 @@
     section.append(ratingCard);
 
     // Map with the stargazing forecast grid and light pollution.
-    const mapBox = el('div', { id: 'leafletMap', role: 'application', 'aria-label': 'Map with stargazing forecast and light pollution layers' });
+    const mapBox = el('div', { id: 'skyMap', role: 'application', 'aria-label': '3D satellite map with stargazing forecast and light pollution layers' });
     const fcToggle = el('input', { type: 'checkbox', checked: App.store.get('forecastLayer', true), id: 'fcToggle' });
     const lpToggle = el('input', { type: 'checkbox', checked: App.store.get('lightLayer', false), id: 'lpToggle' });
+    const tdToggle = el('input', { type: 'checkbox', checked: App.store.get('map3d', true), id: 'tdToggle' });
+    const satToggle = el('input', { type: 'checkbox', checked: App.store.get('mapSat', true), id: 'satToggle' });
     const bestLine = el('div', { class: 'best-spot' });
     section.append(el('div', { class: 'card' },
       el('div', { class: 'card-head' }, el('h2', {}, 'Stargazing map'), el('span', { class: 'small muted' }, win.length ? 'Forecast · updates when opened' : '')),
       el('div', { class: 'row wrap', style: 'gap:0.4rem 1rem;margin:0 0 0.6rem' },
         el('label', { class: 'row small' }, fcToggle, 'Sky forecast'),
-        el('label', { class: 'row small' }, lpToggle, 'Light pollution')),
+        el('label', { class: 'row small' }, lpToggle, 'Light pollution'),
+        el('label', { class: 'row small' }, satToggle, 'Satellite'),
+        el('label', { class: 'row small' }, tdToggle, '3D terrain')),
       mapBox,
-      el('div', { class: 'legend' }, [[85, 'Excellent'], [70, 'Good'], [50, 'Fair'], [30, 'Poor'], [10, 'Bad']].map(([sc, t]) => el('span', {}, el('i', { style: `background:${Sky.colorFor(sc)}` }), t)), el('span', {}, 'Each square ≈ 20 km (faint over the sea). Tap one for details.')),
+      el('div', { class: 'legend' }, [[85, 'Excellent'], [70, 'Good'], [50, 'Fair'], [30, 'Poor'], [10, 'Bad']].map(([sc, t]) => el('span', {}, el('i', { style: `background:${Sky.colorFor(sc)}` }), t)), el('span', {}, 'Each square ≈ 20 km (faint over the sea). Tap one for details. Drag with two fingers (or right-click) to tilt and turn.')),
       bestLine));
 
-    let grid = null; // { layer, cells, rects }
+    let grid = null; // { cells }
     function update() {
       if (!win.length) {
         ratingCard.replaceChildren(el('h2', {}, 'Tonight’s stargazing rating'), el('p', { class: 'muted' }, App.embed ? 'Live forecasts aren’t available in this version.' : 'Forecast unavailable right now. Check your connection.'));
@@ -222,37 +226,44 @@
       if (!grid || !win.length) return;
       const t = win[idx].t.getTime();
       let best = null;
-      grid.cells.forEach((c, k) => {
+      const features = grid.cells.map((c, k) => {
         const ch = c.hours.find((x) => Math.abs(x.t - t) < 30 * 60000);
         c.now = ch ? Sky.rate(ch, skyCtx(win[idx].t, c, c.bortle ?? loc.bortle)) : null;
         const sc = c.now?.score;
-        grid.rects[k].setStyle({ fillColor: sc == null ? '#555' : Sky.colorFor(sc), fillOpacity: sc == null ? 0.1 : c.sea ? 0.18 : 0.42 });
         if (sc != null && !c.sea && (!best || sc > best.now.score)) best = c;
+        const w = c.lon - GRID_DLON / 2, e = c.lon + GRID_DLON / 2, s = c.lat - GRID_DLAT / 2, n = c.lat + GRID_DLAT / 2;
+        return {
+          type: 'Feature', id: k,
+          properties: { k, color: sc == null ? '#555555' : Sky.colorFor(sc), op: sc == null ? 0.1 : c.sea ? 0.16 : 0.4 },
+          geometry: { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] }
+        };
       });
+      map?.getSource('grid')?.setData({ type: 'FeatureCollection', features });
+      setBest(best);
       bestLine.replaceChildren(...(best ? [
         el('span', {}, `🏆 Best nearby at ${fmtTime(win[idx].t)}: `, el('strong', {}, `${best.now.score}`), ` · ${distDir(loc, best)}${best.bortle ? ` · Bortle ${best.bortle}` : ''}`),
-        el('button', { class: 'btn small', onclick: () => map?.flyTo([best.lat, best.lon], 10) }, 'Show'),
+        el('button', { class: 'btn small', onclick: () => { mapBox.scrollIntoView({ behavior: 'smooth', block: 'center' }); map?.flyTo({ center: [best.lon, best.lat], zoom: 10.5, pitch: tdToggle.checked ? 60 : 0, essential: true }); } }, 'Show'),
         el('button', { class: 'btn small', onclick: () => setSite({ name: `Dark spot ${distDir(loc, best)} of ${loc.name.split(',')[0]}`, lat: best.lat, lon: best.lon }) }, 'Use this spot')
       ] : []));
     }
 
     update();
-    if (!App.embed) initMap(mapBox, loc, { fcToggle, lpToggle }, (m) => {
+    if (!App.embed) initMap(mapBox, loc, { fcToggle, lpToggle, tdToggle, satToggle }, (m) => {
+      const popup = () => new maplibregl.Popup({ maxWidth: '280px', className: 'sky-popup' });
+      m.on('click', 'grid', (e) => {
+        const c = grid?.cells[e.features?.[0]?.properties?.k];
+        if (!c) return;
+        const r = c.now;
+        const at = { lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4) };
+        const p = popup().setLngLat(e.lngLat).setHTML(r
+          ? `<strong>${r.score}/100</strong> · ${App.esc(r.verdict)}<br>${r.parts.map((f) => `${App.esc(f.name)}: ${f.score}`).join(' · ')}<br><small>${App.esc(distDir(loc, at))}${c.bortle ? ` · Bortle ${c.bortle}` : ''}${c.sea ? ' · over the sea' : ''}</small><br><button class="btn small">Observe from here</button>`
+          : 'No forecast for this square.').addTo(m);
+        p.getElement()?.querySelector('button')?.addEventListener('click', () => setSite({ name: `Spot ${distDir(loc, at)} of ${loc.name.split(',')[0]}`, ...at }));
+      });
+      m.on('mouseenter', 'grid', () => { m.getCanvas().style.cursor = 'pointer'; });
+      m.on('mouseleave', 'grid', () => { m.getCanvas().style.cursor = ''; });
       forecastGrid(loc).then((cells) => {
-        const layer = L.layerGroup();
-        const rects = cells.map((c) => L.rectangle([[c.lat - GRID_DLAT / 2, c.lon - GRID_DLON / 2], [c.lat + GRID_DLAT / 2, c.lon + GRID_DLON / 2]], { weight: 0, fillOpacity: 0.4, interactive: true })
-          .on('click', () => {
-            const r = c.now;
-            L.popup().setLatLng([c.lat, c.lon]).setContent(r ? `<strong>${r.score}/100</strong> · ${App.esc(r.verdict)}<br>${r.parts.map((f) => `${f.name}: ${f.score}`).join(' · ')}<br><small>${distDir(loc, c)}${c.bortle ? ` · Bortle ${c.bortle}` : ''}</small><br><button class="btn small" data-lat="${c.lat}" data-lon="${c.lon}" data-name="${App.esc(distDir(loc, c))}">Observe from here</button>` : 'No data').openOn(m);
-          })
-          .addTo(layer));
-        grid = { layer, cells, rects };
-        m.on('popupopen', (e) => {
-          const b = e.popup.getElement()?.querySelector('button[data-lat]');
-          b?.addEventListener('click', () => setSite({ name: `Spot ${b.dataset.name} of ${loc.name.split(',')[0]}`, lat: Number(b.dataset.lat), lon: Number(b.dataset.lon) }));
-        });
-        if (fcToggle.checked) layer.addTo(m);
-        fcToggle.addEventListener('change', () => { App.store.set('forecastLayer', fcToggle.checked); fcToggle.checked ? layer.addTo(m) : m.removeLayer(layer); });
+        grid = { cells };
         paintGrid();
       }).catch(() => bestLine.replaceChildren(el('span', { class: 'small muted' }, 'The forecast map couldn’t load. Try again later.')));
     });
@@ -328,32 +339,127 @@
       el('a', { class: 'btn primary', href: '#tonight', style: 'margin-top:0.9rem;width:100%' }, 'See what’s up tonight'));
   }
 
-  function initMap(box, loc, { lpToggle }, onReady) {
+  // ------------------------------------------------- 3D satellite map (MapLibre GL)
+  // Free, keyless sources: Esri World Imagery + labels, AWS/Mapzen terrain tiles,
+  // NASA Black Marble night lights. Everything is drawn on WebGL.
+  const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+  const raster = (url, maxzoom, attribution) => ({ type: 'raster', tiles: [url], tileSize: 256, maxzoom, ...(attribution ? { attribution } : {}) });
+  let camera = null; // keep the user's tilt/turn/zoom when the view re-renders
+  let bestMarker = null;
+  let setBest = () => {};
+
+  function mapStyle(sat, lights) {
+    const vis = (on) => ({ visibility: on ? 'visible' : 'none' });
+    return {
+      version: 8,
+      sources: {
+        sat: raster(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, 19, 'Imagery © Esri, Maxar, Earthstar Geographics'),
+        dark: raster(`${ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`, 16, '© Esri, HERE, Garmin, © OpenStreetMap contributors'),
+        lights: raster(GIBS, 8, 'Night lights: NASA Black Marble'),
+        satLabels: raster(`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, 19),
+        darkLabels: raster(`${ESRI}/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`, 16),
+        dem: { type: 'raster-dem', tiles: ['https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 15, encoding: 'terrarium', attribution: 'Terrain: Mapzen, AWS Open Data · Forecast: Open-Meteo' },
+        grid: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
+      },
+      sky: { 'sky-color': '#060a1f', 'horizon-color': '#1b2a57', 'fog-color': '#0b1430', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.4, 'atmosphere-blend': 0.8 },
+      layers: [
+        { id: 'bg', type: 'background', paint: { 'background-color': '#04060f' } },
+        { id: 'sat', type: 'raster', source: 'sat', layout: vis(sat), paint: { 'raster-saturation': -0.15, 'raster-brightness-max': 0.9 } },
+        { id: 'dark', type: 'raster', source: 'dark', layout: vis(!sat) },
+        { id: 'hillshade', type: 'hillshade', source: 'dem', layout: vis(!sat), paint: { 'hillshade-shadow-color': '#000000', 'hillshade-highlight-color': '#3a4466', 'hillshade-exaggeration': 0.35 } },
+        { id: 'lights', type: 'raster', source: 'lights', layout: vis(lights), paint: { 'raster-opacity': 0.78, 'raster-fade-duration': 0 } },
+        { id: 'grid', type: 'fill', source: 'grid', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'op'], 'fill-antialias': false } },
+        { id: 'gridLine', type: 'line', source: 'grid', paint: { 'line-color': 'rgba(255,255,255,0.12)', 'line-width': 0.5 } },
+        { id: 'satLabels', type: 'raster', source: 'satLabels', layout: vis(sat) },
+        { id: 'darkLabels', type: 'raster', source: 'darkLabels', layout: vis(!sat) }
+      ]
+    };
+  }
+
+  function pin(cls, title) {
+    const d = document.createElement('div');
+    d.className = cls;
+    d.title = title;
+    return d;
+  }
+
+  function mapMessage(box, text) {
+    box.replaceChildren(el('div', { class: 'map-fallback' }, el('p', {}, text)));
+  }
+
+  function initMap(box, loc, { fcToggle, lpToggle, tdToggle, satToggle }, onReady) {
+    let tries = 0;
     const go = () => {
-      if (!window.L) return setTimeout(go, 150);
-      map = L.map(box, { zoomControl: true, attributionControl: true }).setView([loc.lat, loc.lon], 8);
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 16,
-        attribution: 'Tiles © Esri, HERE, Garmin, © OpenStreetMap contributors · Forecast: Open-Meteo'
-      }).addTo(map);
-      const lights = L.tileLayer(GIBS, { maxNativeZoom: 8, maxZoom: 18, opacity: 0.75, attribution: 'Night lights: NASA Black Marble' });
-      if (lpToggle.checked) lights.addTo(map);
-      lpToggle.addEventListener('change', () => {
-        App.store.set('lightLayer', lpToggle.checked);
-        lpToggle.checked ? lights.addTo(map) : map.removeLayer(lights);
+      if (!window.maplibregl) {
+        if (++tries > 80) return mapMessage(box, 'The map couldn’t load. Check your connection and reopen this tab.');
+        return setTimeout(go, 150);
+      }
+      if (!box.isConnected) return; // a newer render has replaced this one
+      try { map?.remove(); } catch {}
+      map = null;
+      const three = tdToggle.checked;
+      try {
+        map = new maplibregl.Map({
+          container: box,
+          style: mapStyle(satToggle.checked, lpToggle.checked),
+          center: [loc.lon, loc.lat],
+          zoom: camera?.zoom ?? 8.6,
+          pitch: three ? (camera?.pitch ?? 55) : 0,
+          bearing: camera?.bearing ?? -12,
+          maxPitch: 78,
+          attributionControl: { compact: true },
+          cooperativeGestures: matchMedia('(pointer: coarse)').matches,
+          dragRotate: true,
+          fadeDuration: 150
+        });
+      } catch (err) {
+        map = null;
+        return mapMessage(box, 'Your browser can’t draw the 3D map (WebGL is switched off or unsupported). Everything else on this page still works.');
+      }
+      const m = map;
+      m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+      m.addControl(new maplibregl.FullscreenControl(), 'top-right');
+      m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+      marker = new maplibregl.Marker({ element: pin('site-pin', 'Your observing site') }).setLngLat([loc.lon, loc.lat]).addTo(m);
+      bestMarker = null;
+      setBest = (best) => {
+        if (!best) { bestMarker?.remove(); bestMarker = null; return; }
+        if (!bestMarker) bestMarker = new maplibregl.Marker({ element: pin('best-pin', 'Best nearby sky right now') });
+        bestMarker.setLngLat([best.lon, best.lat]).addTo(m);
+      };
+      const remember = () => { camera = { zoom: m.getZoom(), pitch: m.getPitch(), bearing: m.getBearing() }; };
+      m.on('moveend', remember);
+
+      const setTerrain = (on) => {
+        m.setTerrain(on ? { source: 'dem', exaggeration: 1.6 } : null);
+        m.easeTo({ pitch: on ? Math.max(m.getPitch(), 55) : 0, bearing: on ? m.getBearing() : 0, duration: 900 });
+      };
+      m.on('load', () => {
+        if (three) m.setTerrain({ source: 'dem', exaggeration: 1.6 });
+        box.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'); // start with the ⓘ credits folded
+        m.setLayoutProperty('grid', 'visibility', fcToggle.checked ? 'visible' : 'none');
+        m.setLayoutProperty('gridLine', 'visibility', fcToggle.checked ? 'visible' : 'none');
+        onReady?.(m);
       });
-      // Place names above the coloured layers.
-      map.createPane('labels');
-      map.getPane('labels').style.zIndex = 650;
-      map.getPane('labels').style.pointerEvents = 'none';
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, pane: 'labels' }).addTo(map);
-      marker = L.circleMarker([loc.lat, loc.lon], { radius: 9, color: '#ffd479', weight: 3, fillColor: '#ffd479', fillOpacity: 0.35, pane: 'labels' }).addTo(map);
-      map.on('click', (e) => {
-        if (e.originalEvent?.target?.classList?.contains('leaflet-interactive')) return;
-        setSite({ name: `Pinned spot (${e.latlng.lat.toFixed(2)}, ${e.latlng.lng.toFixed(2)})`, lat: +e.latlng.lat.toFixed(4), lon: +e.latlng.lng.toFixed(4) });
+      // Tiles that fail (offline, blocked) shouldn't break the page.
+      m.on('error', () => {});
+
+      tdToggle.onchange = () => { App.store.set('map3d', tdToggle.checked); setTerrain(tdToggle.checked); };
+      satToggle.onchange = () => {
+        App.store.set('mapSat', satToggle.checked);
+        const s = satToggle.checked;
+        for (const [id, on] of [['sat', s], ['satLabels', s], ['dark', !s], ['darkLabels', !s], ['hillshade', !s]]) m.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+      };
+      lpToggle.onchange = () => { App.store.set('lightLayer', lpToggle.checked); m.setLayoutProperty('lights', 'visibility', lpToggle.checked ? 'visible' : 'none'); };
+      fcToggle.onchange = () => {
+        App.store.set('forecastLayer', fcToggle.checked);
+        for (const id of ['grid', 'gridLine']) m.setLayoutProperty(id, 'visibility', fcToggle.checked ? 'visible' : 'none');
+      };
+      // Tap empty map (or anywhere with the forecast off) to move the pin.
+      m.on('click', (e) => {
+        if (fcToggle.checked && m.queryRenderedFeatures(e.point, { layers: ['grid'] }).length) return;
+        setSite({ name: `Pinned spot (${e.lngLat.lat.toFixed(2)}, ${e.lngLat.lng.toFixed(2)})`, lat: +e.lngLat.lat.toFixed(4), lon: +e.lngLat.lng.toFixed(4) });
       });
-      setTimeout(() => map.invalidateSize(), 200);
-      onReady?.(map);
     };
     go();
   }
@@ -361,7 +467,7 @@
   App.register('map', {
     render,
     onShow() {
-      if (map) setTimeout(() => map.invalidateSize(), 100);
+      if (map) setTimeout(() => map.resize(), 100);
     }
   });
 })();
