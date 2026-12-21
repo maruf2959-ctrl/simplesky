@@ -207,8 +207,8 @@
    "distance": "24 million light years",
    "textCredit": "Wikipedia (CC BY-SA 4.0)",
    "image": "assets/img/M106.jpg",
-   "imageCredit": "NASA, ESA, the Hubble Heritage Team (STScI/AURA), and R. Gendler (for the Hubble · Public domain",
-   "imageSource": "https://commons.wikimedia.org/wiki/File:Messier_106_visible_and_infrared_composite.jpg"
+   "imageCredit": "Credit: KPNO/NOIRLab/NSF/AURA Acknowledgment: PI: M.T. Patterson (New Mexico Sta · CC BY 4.0",
+   "imageSource": "https://commons.wikimedia.org/wiki/File:M106_-_Noirlab2112b.jpg"
   },
   "M13": {
    "title": "Messier 13",
@@ -284,8 +284,8 @@
    "distance": "2,600 light years",
    "textCredit": "Wikipedia (CC BY-SA 4.0)",
    "image": "assets/img/M57.jpg",
-   "imageCredit": "ESA/Webb, NASA, CSA, M. Barlow, N. Cox, R. Wesson · CC BY 4.0",
-   "imageSource": "https://commons.wikimedia.org/wiki/File:Webb_captures_detailed_beauty_of_Ring_Nebula_(NIRCam_image)_(weic2320b).jpg"
+   "imageCredit": "Silasmawd · CC BY-SA 4.0",
+   "imageSource": "https://commons.wikimedia.org/wiki/File:M57.jpg"
   },
   "M27": {
    "title": "Dumbbell Nebula",
@@ -337,7 +337,10 @@
    "url": "https://en.wikipedia.org/wiki/NGC_7662",
    "constellation": "Andromeda",
    "distance": "2,000 light years",
-   "textCredit": "Wikipedia (CC BY-SA 4.0)"
+   "textCredit": "Wikipedia (CC BY-SA 4.0)",
+   "image": "assets/img/NGC7662.jpg",
+   "imageCredit": "Gianluca.pollastri · CC BY-SA 4.0",
+   "imageSource": "https://commons.wikimedia.org/wiki/File:NGC7662_curves_20_rgb_merge_gradient_cropx1.5_crop.jpg"
   },
   "NGC2392": {
    "title": "Eskimo Nebula",
@@ -347,8 +350,8 @@
    "distance": "4,000 light years",
    "textCredit": "Wikipedia (CC BY-SA 4.0)",
    "image": "assets/img/NGC2392.jpg",
-   "imageCredit": "European Space Agency · CC BY 4.0",
-   "imageSource": "https://commons.wikimedia.org/wiki/File:Lion_Nebula_roars_to_life_for_Webb_ESA524574.jpg"
+   "imageCredit": "Jschulman555 · CC BY-SA 4.0",
+   "imageSource": "https://commons.wikimedia.org/wiki/File:NGC_2392,_Eskimo_Nebula.jpg"
   },
   "M1": {
    "title": "Crab Nebula",
@@ -468,8 +471,8 @@
    "distance": "3,500 light years",
    "textCredit": "Wikipedia (CC BY-SA 4.0)",
    "image": "assets/img/M38.jpg",
-   "imageCredit": "gjdonatiello · CC0",
-   "imageSource": "https://commons.wikimedia.org/wiki/File:IC_410_-_IC_417_-_NGC_1912_in_Auriga.jpg"
+   "imageCredit": "NOIRLab/NSF/AURA · CC BY 4.0",
+   "imageSource": "https://commons.wikimedia.org/wiki/File:M38,_NGC_1912_(noao-m38).jpg"
   },
   "M11": {
    "title": "Wild Duck Cluster",
@@ -490,8 +493,8 @@
    "distance": "5,000 light years",
    "textCredit": "Wikipedia (CC BY-SA 4.0)",
    "image": "assets/img/M52.jpg",
-   "imageCredit": "Unknown author · Public domain",
-   "imageSource": "https://commons.wikimedia.org/wiki/File:M52atlas.jpg"
+   "imageCredit": "Martin Baessgen · CC BY-SA 2.5",
+   "imageSource": "https://commons.wikimedia.org/wiki/File:M52a.jpg"
   },
   "NGC457": {
    "title": "NGC 457",
@@ -512,8 +515,8 @@
    "distance": "430 light years",
    "textCredit": "Wikipedia (CC BY-SA 4.0)",
    "image": "assets/img/Albireo.jpg",
-   "imageCredit": "Cygnus_constellation_map.png: Torsten Bronger derivative work: Kxx (talk) · CC BY-SA 3.0",
-   "imageSource": "https://commons.wikimedia.org/wiki/File:Cygnus_constellation_map.svg"
+   "imageCredit": "Topoignaz · CC BY-SA 4.0",
+   "imageSource": "https://commons.wikimedia.org/wiki/File:Albireo_through_Celestron_C8.jpg"
   },
   "Mizar": {
    "title": "Mizar and Alcor",
@@ -534,8 +537,8 @@
    "distance": "51 light years",
    "textCredit": "Wikipedia (CC BY-SA 4.0)",
    "image": "assets/img/Castor.jpg",
-   "imageCredit": "Gemini_constellation_map.png: Torsten Bronger derivative work: Kxx (talk) · CC BY-SA 3.0",
-   "imageSource": "https://commons.wikimedia.org/wiki/File:Gemini_constellation_map.svg"
+   "imageCredit": "Roberto Mura · CC BY-SA 4.0",
+   "imageSource": "https://commons.wikimedia.org/wiki/File:Castor_DSS.png"
   },
   "EpsLyr": {
    "title": "Epsilon Lyrae",
@@ -543,7 +546,10 @@
    "url": "https://en.wikipedia.org/wiki/Epsilon_Lyrae",
    "constellation": "Lyra",
    "distance": "160 light years",
-   "textCredit": "Wikipedia (CC BY-SA 4.0)"
+   "textCredit": "Wikipedia (CC BY-SA 4.0)",
+   "image": "assets/img/EpsLyr.jpg",
+   "imageCredit": "Minnastronomer · CC BY 4.0",
+   "imageSource": "https://commons.wikimedia.org/wiki/File:Double_Double_June_9_2025.png"
   },
   "Almach": {
    "title": "Gamma Andromedae",
@@ -553,8 +559,8 @@
    "distance": "350 light years",
    "textCredit": "Wikipedia (CC BY-SA 4.0)",
    "image": "assets/img/Almach.jpg",
-   "imageCredit": "Andromeda_constellation_map.png: Torsten Bronger derivative work: Kxx (talk) · CC BY-SA 3.0",
-   "imageSource": "https://commons.wikimedia.org/wiki/File:Andromeda_constellation_map.svg"
+   "imageCredit": "NVN271 · CC BY-SA 4.0",
+   "imageSource": "https://commons.wikimedia.org/wiki/File:Almach_double_star.jpg"
   },
   "Algieba": {
    "title": "Gamma Leonis",
@@ -564,8 +570,8 @@
    "distance": "130 light years",
    "textCredit": "Wikipedia (CC BY-SA 4.0)",
    "image": "assets/img/Algieba.jpg",
-   "imageCredit": "Leo_constellation_map.png: Torsten Bronger. derivative work: Kxx (talk) · CC BY-SA 3.0",
-   "imageSource": "https://commons.wikimedia.org/wiki/File:Leo_constellation_map.svg"
+   "imageCredit": "STF8LZOS6 · CC BY-SA 4.0",
+   "imageSource": "https://commons.wikimedia.org/wiki/File:Gamma_Leonis_Algieba_orientation.jpg"
   },
   "CorCar": {
    "title": "Cor Caroli",
@@ -575,8 +581,8 @@
    "distance": "110 light years",
    "textCredit": "Wikipedia (CC BY-SA 4.0)",
    "image": "assets/img/CorCar.jpg",
-   "imageCredit": "IAU and Sky & Telescope magazine (Roger Sinnott & Rick Fienberg) · CC BY 3.0",
-   "imageSource": "https://commons.wikimedia.org/wiki/File:Canes_Venatici_IAU.svg"
+   "imageCredit": "Morphics · Public domain",
+   "imageSource": "https://commons.wikimedia.org/wiki/File:Cor_Caroli_2011-03-01.jpeg"
   },
   "M63": {
    "title": "Messier 63",

@@ -9,6 +9,7 @@ and its lead image (with author/licence from Wikimedia Commons), resizes the ima
 
 The app ships these files, so pictures work offline and in sandboxed hosts.
 Run occasionally by hand:  python3 scripts/build-object-info.py
+Refresh chosen photos:     python3 scripts/build-object-info.py --only M57,M106
 """
 import html, io, json, re, sys, time, urllib.parse, urllib.request
 from pathlib import Path
@@ -101,6 +102,25 @@ def short(text, limit=520):
     return out
 
 
+# Hand-picked Commons photos that show what a backyard telescope or camera really sees,
+# used instead of Wikipedia's lead image (often a chart or an infrared space-telescope shot).
+# id: (Commons file name, optional centre crop (x, y, fraction of the short side))
+IMAGE_OVERRIDE = {
+    'Albireo': ('Albireo through Celestron C8.jpg', None),
+    'Castor': ('Castor DSS.png', None),
+    'Almach': ('Almach double star.jpg', None),
+    'Algieba': ('Gamma Leonis Algieba orientation.jpg', (0.5, 0.5, 0.4)),
+    'CorCar': ('Cor Caroli 2011-03-01.jpeg', (0.49, 0.5, 0.55)),
+    'EpsLyr': ('Double Double June 9 2025.png', None),
+    'NGC7662': ('NGC7662 curves 20 rgb merge gradient cropx1.5 crop.jpg', (0.49, 0.46, 0.6)),
+    'M57': ('M57.jpg', (0.5, 0.52, 0.6)),
+    'NGC2392': ('NGC 2392, Eskimo Nebula.jpg', None),
+    'M52': ('M52a.jpg', None),
+    'M38': ('M38, NGC 1912 (noao-m38).jpg', None),
+    'M106': ('M106 - Noirlab2112b.jpg', None),
+}
+
+
 def fetch_entry(title, constellation, distance):
     s = get('https://en.wikipedia.org/api/rest_v1/page/summary/' + urllib.parse.quote(title.replace(' ', '_')))
     entry = {
@@ -116,9 +136,13 @@ def fetch_entry(title, constellation, distance):
 
 
 def fetch_image(oid, src):
-    path = urllib.parse.urlparse(src).path  # drops ?utm_... tracking parameters
-    parts = path.split('/')
-    fname = urllib.parse.unquote(parts[-2] if '/thumb/' in path else parts[-1])
+    crop = None
+    if oid in IMAGE_OVERRIDE:
+        fname, crop = IMAGE_OVERRIDE[oid]
+    else:
+        path = urllib.parse.urlparse(src).path  # drops ?utm_... tracking parameters
+        parts = path.split('/')
+        fname = urllib.parse.unquote(parts[-2] if '/thumb/' in path else parts[-1])
     meta = get('https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode({
         'action': 'query', 'titles': 'File:' + fname, 'prop': 'imageinfo',
         'iiprop': 'url|extmetadata', 'iiurlwidth': 960, 'format': 'json'}))  # 960 px is a standard Wikimedia thumbnail size
@@ -131,7 +155,20 @@ def fetch_image(oid, src):
     artist = strip(em.get('Artist', {}).get('value')) or strip(em.get('Credit', {}).get('value'))
     artist = re.sub(r'\s+', ' ', artist)
     time.sleep(2)
-    img = Image.open(io.BytesIO(get(ii.get('thumburl') or ii['url'], binary=True))).convert('RGB')
+    try:
+        req = urllib.request.Request((ii.get('thumburl') or ii['url']).split('?')[0], headers={'User-Agent': UA})
+        with urllib.request.urlopen(req, timeout=30) as r:  # one try: don't wait out a long Retry-After
+            data = r.read()
+    except Exception:  # a thumbnail size Commons hasn't made yet can be rate-limited; use the original
+        time.sleep(2)
+        data = get(ii['url'], binary=True)
+    img = Image.open(io.BytesIO(data)).convert('RGB')
+    if crop:
+        cx, cy, frac = crop
+        side = min(img.size) * frac
+        x, y = img.width * cx - side / 2, img.height * cy - side / 2
+        x, y = max(0, min(x, img.width - side)), max(0, min(y, img.height - side))
+        img = img.crop((round(x), round(y), round(x + side), round(y + side)))
     img.thumbnail((640, 640))
     img.save(ROOT / f'assets/img/{oid}.jpg', 'JPEG', quality=78, optimize=True, progressive=True)
     return {'image': f'assets/img/{oid}.jpg', 'imageCredit': f"{(artist[:80] or 'Unknown author')} · {lic or 'see source'}", 'imageSource': ii.get('descriptionurl')}
@@ -140,6 +177,7 @@ def fetch_image(oid, src):
 def main():
     """Incremental: only objects missing text or a photo are fetched (pass --all to refresh everything)."""
     refresh_all = '--all' in sys.argv
+    only = set(sys.argv[sys.argv.index('--only') + 1].split(',')) if '--only' in sys.argv else None
     targets = json.loads((ROOT / 'data/targets.json').read_text())
     ids = [t['id'] for t in targets['solarSystem'] + targets['deepSky']]
     out_path = ROOT / 'data/objects.json'
@@ -147,7 +185,10 @@ def main():
     for oid in ids:
         title, constellation, distance = INFO[oid]
         have = objects.get(oid, {})
-        if not refresh_all and have.get('summary') and have.get('image') and (ROOT / have['image']).exists():
+        if only is not None:
+            if oid not in only:
+                continue
+        elif not refresh_all and have.get('summary') and have.get('image') and (ROOT / have['image']).exists():
             continue
         try:
             entry, src = fetch_entry(title, constellation, distance)
